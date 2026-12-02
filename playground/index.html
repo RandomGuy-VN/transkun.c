@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f4">
+  <meta name="description" content="Chạy engine nhận dạng transkun.c cục bộ để chuyển bản thu WAV, MP3, FLAC, M4A và các định dạng audio phổ biến thành MIDI.">
+  <title>transkun.c — Audio to MIDI</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="transkun.c playground">
+        <span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M3 16h4l3-9 5.5 18L21 8l3.1 8H29" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="14.6" stroke="currentColor" stroke-opacity=".22"/></svg></span>
+        <span class="brand-name">transkun<span class="brand-dash">.</span>c</span>
+        <span class="brand-tag">PLAYGROUND</span>
+      </a>
+      <a class="repo-link" href="https://github.com/RandomGuy-VN/transkun.c" target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.56.1.76-.24.76-.54v-2.11c-3.1.67-3.75-1.31-3.75-1.31-.51-1.29-1.24-1.63-1.24-1.63-1.01-.69.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15.99 1.7 2.6 1.21 3.23.92.1-.71.39-1.2.71-1.48-2.48-.28-5.08-1.24-5.08-5.5 0-1.22.44-2.21 1.15-2.99-.12-.28-.5-1.42.11-2.96 0 0 .94-.3 3.06 1.14A10.7 10.7 0 0 1 12 6.16c.95 0 1.91.13 2.8.38 2.12-1.44 3.06-1.14 3.06-1.14.61 1.54.23 2.68.11 2.96.72.78 1.15 1.77 1.15 2.99 0 4.27-2.6 5.22-5.09 5.49.4.34.76 1.02.76 2.06v3.1c0 .3.2.65.77.54A11.1 11.1 0 0 0 12 .9Z"/></svg> Mã nguồn <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="eyebrow"><span class="live-dot"></span> TRANSCRIPTION STUDIO <span class="eyebrow-rule"></span> <span id="runtime-tag">CPU · OFFLINE</span></div>
+        <h1>Âm thanh của bạn,<br><span>nốt nhạc rõ ràng.</span></h1>
+        <p class="intro-copy">Biến bản thu piano thành MIDI với transkun.c. Chọn bản thu, chạy nhận dạng ngay trên máy và xem kết quả trên piano roll.</p>
+        <div class="privacy"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13 4v3.6c0 3.1-2.1 5.4-5 6.6-2.9-1.2-5-3.5-5-6.6V4l5-2.2Z"/><path d="m5.8 7.8 1.5 1.5 3-3.2"/></svg> Tệp âm thanh được xử lý cục bộ và không tải lên dịch vụ bên ngoài.</div>
+      </section>
+
+      <section class="workspace" aria-label="Khu vực xử lý âm thanh">
+        <div class="workspace-main">
+          <div class="panel upload-panel">
+            <div class="panel-heading"><div><span class="step-label">01 <span>/</span> ÂM THANH</span><h2>Chọn bản thu</h2></div><span class="format-badge" id="format-badge" title="WAV, MP3, FLAC, M4A, AAC, OGG, OPUS, AIFF, WMA, WEBM">WAV · MP3 · FLAC · +</span></div>
+            <label class="dropzone" id="dropzone" for="file-input" tabindex="0">
+              <input id="file-input" type="file" accept=".wav,.wave,.mp3,.flac,.m4a,.aac,.ogg,.oga,.opus,.aif,.aiff,.aifc,.wma,.webm" hidden>
+              <span class="upload-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4.5 14.5v3A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="drop-title" id="drop-title">Thả tệp âm thanh vào đây</span>
+              <span class="drop-subtitle">hoặc <span>duyệt tệp trên máy</span></span>
+              <span class="drop-limit" id="drop-limit">WAV, MP3, FLAC, M4A… · tối đa 6 phút · 256 MB</span>
+            </label>
+            <div class="audio-card hidden" id="audio-card">
+              <div class="audio-file-row"><span class="file-wave-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M3 12h2l2-6 4 12 4-12 2 6h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="audio-filename" id="audio-filename"></span><button class="icon-button" id="remove-file" type="button" aria-label="Bỏ tệp đã chọn">×</button></div>
+              <canvas class="waveform" id="waveform" aria-label="Dạng sóng âm thanh"></canvas>
+              <div class="audio-controls"><button id="play-button" type="button" class="play-button" aria-label="Phát âm thanh"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 3 8 5-8 5V3Z" fill="currentColor"/></svg></button><div class="audio-time"><span id="playhead">0:00</span><span class="time-divider">/</span><span id="duration-label">0:00</span></div><span class="audio-meta" id="audio-meta"></span></div>
+              <audio id="audio-player" preload="metadata"></audio>
+            </div>
+            <div class="settings-row device-row"><span>Thiết bị xử lý</span><div class="device-switch" role="group" aria-label="Thiết bị xử lý"><button type="button" class="device-option active" data-device="cpu" aria-pressed="true">CPU</button><button type="button" class="device-option" data-device="gpu" aria-pressed="false" disabled>GPU</button></div></div>
+            <div class="settings-row" id="thread-row"><label for="threads">Số luồng CPU</label><div class="select-wrap"><select id="threads" aria-label="Số luồng CPU"><option value="1">1 luồng</option><option value="2">2 luồng</option><option value="4">4 luồng</option><option value="6">6 luồng</option><option value="8" selected>8 luồng</option><option value="12">12 luồng</option></select><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></div></div>
+            <button class="run-button" id="run-button" type="button" disabled><span class="run-button-label">Chọn âm thanh để bắt đầu</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></button>
+            <div class="server-status" id="server-status" role="status"><span class="status-dot"></span><span id="status-copy">Đang kiểm tra model…</span></div>
+          </div>
+
+          <div class="process-panel" id="process-panel">
+            <div class="process-header"><span class="step-label">02 <span>/</span> ENGINE</span><span class="engine-tag" id="engine-tag"><span></span> TKC · EXACT FP32</span></div>
+            <div class="process-line"><span class="process-icon"><svg viewBox="0 0 20 20" fill="none"><path d="M3 10h2l2-5 4 10 4-10 2 5h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="process-text"><span class="process-title" id="process-title">CPU inference</span><span class="process-description" id="process-description">Model của bạn chạy trực tiếp trên máy.</span></div><span class="process-indicator" id="process-indicator">READY</span></div>
+            <div class="privacy-note"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 7V5.5a3 3 0 0 1 6 0V7m-7 0h8v6H4V7Z"/></svg> Không cần tài khoản · Không upload cloud</div>
+          </div>
+        </div>
+
+        <div class="results-panel" id="results-panel">
+          <div class="results-heading"><div><span class="step-label">03 <span>/</span> KẾT QUẢ</span><h2>Piano roll</h2></div><span class="result-pill" id="result-pill"><span></span> CHỜ AUDIO</span></div>
+          <div class="roll-wrap" id="roll-wrap"><canvas id="piano-roll" aria-label="Piano roll của các nốt MIDI"></canvas><div class="empty-state" id="empty-state"><span class="empty-orbit orbit-one"></span><span class="empty-orbit orbit-two"></span><svg class="empty-note" viewBox="0 0 52 52" fill="none" aria-hidden="true"><path d="M30 10v24.2a7 7 0 1 1-3-5.7V15l18-4v18.2a7 7 0 1 1-3-5.7V7l-12 3Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="empty-title" id="empty-title">Các nốt nhạc sẽ xuất hiện ở đây</span><span class="empty-copy" id="empty-copy">Tải lên tệp âm thanh để bắt đầu phiên nhận dạng.</span></div></div>
+          <div class="roll-axis"><span>PHÍM</span><span class="axis-line"></span><span>THỜI GIAN</span><span id="roll-duration">—</span></div>
+          <div class="result-stats"><div class="stat"><span class="stat-label">SỐ NỐT</span><span class="stat-value" id="note-count">—</span></div><span class="stat-separator"></span><div class="stat"><span class="stat-label">THỜI LƯỢNG</span><span class="stat-value" id="result-duration">—</span></div><span class="stat-separator"></span><div class="stat"><span class="stat-label">TẦN SỐ</span><span class="stat-value" id="result-rate">—</span></div><a class="download-button hidden" id="download-button" href="#" download><svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.5v8m0 0 3-3m-3 3-3-3M3.5 11v3.5h11V11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Tải MIDI</a></div>
+          <div class="note-footer"><span class="note-legend"><span></span> Nốt nhạc nhận dạng</span><span class="note-hint" id="note-hint">MIDI · STANDARD MIDI FILE</span></div>
+        </div>
+      </section>
+    </main>
+    <footer class="footer"><span>TRANSKUN.C <span class="footer-divider">/</span> NHẬN DẠNG ÂM NHẠC MÃ NGUỒN MỞ</span><span>ĐƯỢC XÂY DỰNG CHO NHỮNG BẢN THU ĐÁNG NHỚ <span class="footer-heart">✳</span></span></footer>
+  </div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

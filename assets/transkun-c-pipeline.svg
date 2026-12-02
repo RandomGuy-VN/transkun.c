@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 900" role="img" aria-labelledby="title desc">
+  <title id="title">transkun.c inference pipeline</title>
+  <desc id="desc">Audio is transformed into log-mel features, processed by a convolutional and transformer backbone, decoded into note intervals, refined, stitched, and written as MIDI.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f6f8ff"/><stop offset="1" stop-color="#eef5f3"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5567e8"/><stop offset="1" stop-color="#7860cc"/></linearGradient>
+    <filter id="shadow" x="-15%" y="-20%" width="130%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#26365b" flood-opacity=".10"/></filter>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#8290ae"/></marker>
+    <style>
+      text{font-family:Inter,"Segoe UI",Arial,sans-serif;fill:#18243b}.title{font-size:38px;font-weight:750;letter-spacing:-1px}.subtitle{font-size:17px;fill:#65728b}.card{fill:#fff;stroke:#e1e7f0;stroke-width:1.5}.num{font-size:14px;font-weight:800;fill:#fff}.heading{font-size:19px;font-weight:720}.body{font-size:15px;fill:#61708a}.small{font-size:14px;fill:#53627b}.arrow{fill:none;stroke:#8290ae;stroke-width:3;stroke-linecap:round;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="1680" height="900" rx="28" fill="url(#bg)"/>
+  <text x="80" y="82" class="title">Inside the transkun.c inference pipeline</text>
+  <text x="80" y="116" class="subtitle">From an audio waveform to aligned piano notes and a downloadable MIDI file</text>
+
+  <!-- First row: feature extraction and model backbone -->
+  <g filter="url(#shadow)"><rect x="80" y="172" width="350" height="188" rx="22" class="card"/></g>
+  <circle cx="116" cy="210" r="19" fill="url(#accent)"/><text x="116" y="215" text-anchor="middle" class="num">01</text>
+  <text x="148" y="216" class="heading">Audio input</text>
+  <path d="M112 268h20l8-22 14 45 16-54 15 41 11-20h20" fill="none" stroke="#596be4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="112" y="328" class="body">WAV or locally decoded audio</text>
+
+  <g filter="url(#shadow)"><rect x="470" y="172" width="350" height="188" rx="22" class="card"/></g>
+  <circle cx="506" cy="210" r="19" fill="url(#accent)"/><text x="506" y="215" text-anchor="middle" class="num">02</text>
+  <text x="538" y="216" class="heading">Spectral front-end</text>
+  <g opacity=".95">
+    <rect x="506" y="246" width="12" height="36" rx="3" fill="#8290ec"/><rect x="524" y="258" width="12" height="53" rx="3" fill="#6176e8"/><rect x="542" y="238" width="12" height="72" rx="3" fill="#8794ec"/><rect x="560" y="252" width="12" height="59" rx="3" fill="#6f80e5"/><rect x="578" y="231" width="12" height="80" rx="3" fill="#5369df"/><rect x="596" y="246" width="12" height="65" rx="3" fill="#9b8edb"/><rect x="614" y="260" width="12" height="51" rx="3" fill="#7a8bea"/><rect x="632" y="235" width="12" height="76" rx="3" fill="#6579e5"/><rect x="650" y="250" width="12" height="61" rx="3" fill="#a398dc"/>
+  </g>
+  <text x="506" y="338" class="body">6-window log-mel features</text>
+
+  <g filter="url(#shadow)"><rect x="860" y="172" width="350" height="188" rx="22" class="card"/></g>
+  <circle cx="896" cy="210" r="19" fill="url(#accent)"/><text x="896" y="215" text-anchor="middle" class="num">03</text>
+  <text x="928" y="216" class="heading">Convolutional backbone</text>
+  <g fill="#7887e8"><rect x="898" y="250" width="48" height="48" rx="8" opacity=".45"/><rect x="950" y="250" width="48" height="48" rx="8" opacity=".65"/><rect x="1002" y="250" width="48" height="48" rx="8" opacity=".82"/><rect x="1054" y="250" width="48" height="48" rx="8"/></g>
+  <path d="M906 262h32m-32 12h32m-32 12h32m20-24h32m-32 12h32m-32 12h32m20-24h32m-32 12h32m-32 12h32" stroke="#fff" stroke-width="2" opacity=".9"/>
+  <text x="896" y="338" class="body">Downsampled piano features</text>
+
+  <g filter="url(#shadow)"><rect x="1250" y="172" width="350" height="188" rx="22" class="card"/></g>
+  <circle cx="1286" cy="210" r="19" fill="url(#accent)"/><text x="1286" y="215" text-anchor="middle" class="num">04</text>
+  <text x="1318" y="216" class="heading">Transformer × 6</text>
+  <rect x="1288" y="245" width="274" height="47" rx="12" fill="#edf0ff"/><text x="1425" y="274" text-anchor="middle" class="small">Frequency attention → FFN</text>
+  <rect x="1288" y="300" width="274" height="38" rx="12" fill="#f2effb"/><text x="1425" y="325" text-anchor="middle" class="small">Time attention → FFN</text>
+
+  <path d="M438 266h22" class="arrow"/><path d="M828 266h22" class="arrow"/><path d="M1218 266h22" class="arrow"/>
+
+  <!-- Turn down into the second row; flow runs right to left. -->
+  <path d="M1425 370v100" class="arrow"/>
+  <g filter="url(#shadow)"><rect x="1250" y="488" width="350" height="188" rx="22" class="card"/></g>
+  <circle cx="1286" cy="526" r="19" fill="url(#accent)"/><text x="1286" y="531" text-anchor="middle" class="num">05</text>
+  <text x="1318" y="532" class="heading">Interval scorer</text>
+  <rect x="1288" y="558" width="78" height="42" rx="10" fill="#edf0ff"/><rect x="1372" y="558" width="78" height="42" rx="10" fill="#edf0ff"/><rect x="1456" y="558" width="106" height="42" rx="10" fill="#f2effb"/>
+  <text x="1327" y="585" text-anchor="middle" class="small">Q</text><text x="1411" y="585" text-anchor="middle" class="small">K</text><text x="1509" y="585" text-anchor="middle" class="small">diag</text>
+  <text x="1288" y="642" class="body">Scores candidate note spans</text>
+
+  <g filter="url(#shadow)"><rect x="860" y="488" width="350" height="188" rx="22" class="card"/></g>
+  <circle cx="896" cy="526" r="19" fill="url(#accent)"/><text x="896" y="531" text-anchor="middle" class="num">06</text>
+  <text x="928" y="532" class="heading">Semi-CRF decoder</text>
+  <path d="M900 594h48l24-27 26 42 28-31h52" fill="none" stroke="#596be4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="948" cy="594" r="5" fill="#596be4"/><circle cx="998" cy="609" r="5" fill="#596be4"/><circle cx="1054" cy="578" r="5" fill="#596be4"/>
+  <text x="896" y="650" class="body">Viterbi finds note intervals</text>
+
+  <g filter="url(#shadow)"><rect x="470" y="488" width="350" height="188" rx="22" class="card"/></g>
+  <circle cx="506" cy="526" r="19" fill="url(#accent)"/><text x="506" y="531" text-anchor="middle" class="num">07</text>
+  <text x="538" y="532" class="heading">Note attributes</text>
+  <g><rect x="508" y="565" width="72" height="34" rx="9" fill="#e9edff"/><rect x="590" y="565" width="72" height="34" rx="9" fill="#eeeafd"/><rect x="672" y="565" width="112" height="34" rx="9" fill="#e5f4ef"/></g>
+  <text x="544" y="588" text-anchor="middle" class="small">pitch</text><text x="626" y="588" text-anchor="middle" class="small">velocity</text><text x="728" y="588" text-anchor="middle" class="small">onset / offset</text>
+  <text x="506" y="650" class="body">Refine timing and expression</text>
+
+  <g filter="url(#shadow)"><rect x="80" y="488" width="350" height="188" rx="22" class="card"/></g>
+  <circle cx="116" cy="526" r="19" fill="url(#accent)"/><text x="116" y="531" text-anchor="middle" class="num">08</text>
+  <text x="148" y="532" class="heading">Stitch → MIDI</text>
+  <g fill="#596be4"><rect x="116" y="566" width="45" height="13" rx="6"/><rect x="151" y="586" width="58" height="13" rx="6"/><rect x="183" y="606" width="38" height="13" rx="6"/><rect x="226" y="566" width="67" height="13" rx="6" opacity=".68"/><rect x="241" y="606" width="83" height="13" rx="6" opacity=".68"/></g>
+  <text x="116" y="650" class="body">Merge segments, write piano MIDI</text>
+
+  <path d="M1238 582h-22" class="arrow"/><path d="M848 582h-22" class="arrow"/><path d="M458 582h-22" class="arrow"/>
+
+  <rect x="80" y="724" width="1520" height="112" rx="22" fill="#202b47"/>
+  <circle cx="126" cy="780" r="20" fill="#6677ee"/><path d="M117 780h18m-9-9v18" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="164" y="770" font-size="17" font-weight="720" fill="#fff">One model, reused across playground requests</text>
+  <text x="164" y="799" font-size="14" fill="#c2cbe0">Exact FP32 on CPU · optional native CUDA accelerates transformer and scoring · weights stay loaded while the server runs</text>
+  <rect x="1288" y="757" width="260" height="44" rx="14" fill="#344264"/><text x="1418" y="785" text-anchor="middle" font-size="14" font-weight="700" fill="#e2e8ff">AUDIO  →  MIDI</text>
+</svg>
