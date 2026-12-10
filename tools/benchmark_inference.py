@@ -10,16 +10,21 @@ Examples:
   python tools/benchmark_inference.py --backend c --library /abs/libtkc.so \
       --weights /abs/model.tkw --audio bench/audio/maestro-30s.wav \
       --threads 6 --output bench-c.json
-  python tools/benchmark_inference.py --backend python --source . \
+  python tools/benchmark_inference.py --backend python --source /path/to/Transkun \
       --weights /abs/2.0.pt --conf /abs/2.0.conf --audio song.wav \
       --device cpu --threads 6 --output bench-python.json
   python tools/benchmark_inference.py --compare c.mid python.mid
   python tools/benchmark_inference.py --self-test
+
+The Python backend uses a separately installed transkun package unless --source
+points to an external official checkout. Weights and configuration default to
+that package or checkout's pretrained directory.
 """
 
 import argparse
 import ctypes
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -34,9 +39,18 @@ import wave
 
 _PROCESS_START = time.perf_counter()
 SCHEMA_VERSION = 1
-DEFAULT_SOURCE = str(Path(__file__).resolve().parents[1])
-DEFAULT_WEIGHTS = str(Path(DEFAULT_SOURCE) / "transkun" / "pretrained" / "2.0.pt")
-DEFAULT_CONF = str(Path(DEFAULT_SOURCE) / "transkun" / "pretrained" / "2.0.conf")
+
+
+def reference_source(source=None):
+    if source is not None:
+        return Path(source).resolve()
+    spec = importlib.util.find_spec("transkun")
+    if spec is None or spec.origin is None:
+        raise FileNotFoundError(
+            "Python reference backend requires transkun==2.0.1; install it with "
+            "'python3 -m pip install transkun==2.0.1' or use --source /path/to/Transkun"
+        )
+    return Path(spec.origin).resolve().parents[1]
 
 
 class TkcConfig(ctypes.Structure):
@@ -268,9 +282,10 @@ class CRunner:
 
 class PythonRunner:
     def __init__(self, args):
-        self.source = os.path.abspath(args.source)
-        self.weights_path = os.path.abspath(args.python_weights or args.weights or DEFAULT_WEIGHTS)
-        self.conf_path = os.path.abspath(args.conf or DEFAULT_CONF)
+        self.source = str(reference_source(args.source))
+        pretrained = Path(self.source) / "transkun" / "pretrained"
+        self.weights_path = os.path.abspath(args.python_weights or args.weights or pretrained / "2.0.pt")
+        self.conf_path = os.path.abspath(args.conf or pretrained / "2.0.conf")
         if not os.path.isdir(self.source):
             raise FileNotFoundError(self.source)
         if not os.path.isfile(self.weights_path):
@@ -429,7 +444,7 @@ def _resolve_backend_weight(args, backend):
     if args.weights:
         return args.weights
     if backend == "python":
-        return DEFAULT_WEIGHTS
+        return str(reference_source(args.source) / "transkun" / "pretrained" / "2.0.pt")
     raise ValueError("C backend requires --weights or --c-weights")
 
 
@@ -697,11 +712,11 @@ def build_parser():
     p.add_argument("--compare-output", help="write --compare JSON report to this path")
     p.add_argument("--backend", choices=("c", "python", "both"), default="c")
     p.add_argument("--library", default="libtkc.so", help="absolute path to libtkc.so")
-    p.add_argument("--source", default=DEFAULT_SOURCE, help="official Transkun source root")
+    p.add_argument("--source", help="external official Transkun checkout (default: installed package)")
     p.add_argument("--weights", help="backend weights path (.tkw for C, .pt for Python)")
     p.add_argument("--c-weights", help="C .tkw weights path (useful with --backend both)")
     p.add_argument("--python-weights", help="official Python .pt weights path")
-    p.add_argument("--conf", default=DEFAULT_CONF, help="official Python model .conf")
+    p.add_argument("--conf", help="official Python model .conf (default: package/checkout pretrained/2.0.conf)")
     p.add_argument("--audio", action="append", default=[], help="WAV input; repeat for samples")
     p.add_argument("--threads", type=int, default=1)
     p.add_argument("--device", choices=("cpu", "cuda"), default="cpu")

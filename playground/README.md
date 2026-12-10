@@ -14,7 +14,8 @@ Two inference backends are available:
   positional embeddings, upsampling, semi-CRF and attributes still run on CPU.
   CPU threads therefore remain configurable in native GPU mode.
 
-The existing official TransKun PyTorch/CUDA worker is retained as a fallback.
+The official TransKun PyTorch/CUDA model is available as an optional fallback
+through the separately installed `transkun` package.
 `GPU_BACKEND=auto` prefers native C/CUDA, then tries PyTorch, then leaves CPU
 available if neither GPU backend can start. `GPU_BACKEND=native` or `pytorch`
 selects one backend explicitly.
@@ -44,6 +45,10 @@ with the existing conversion tool:
 python3 tools/convert_weights.py /path/to/2.0.pt /path/to/transkun-v2.tkw
 ```
 
+See the [model setup instructions](../README.md#build-and-run) for the official
+checkpoint download. Downloaded checkpoints and converted weights are ignored
+by Git.
+
 The conversion tool requires NumPy and PyTorch. You can also provide an existing
 `.tkw` file. To use a different port, run
 `python3 playground/server.py --binary ./tkc --weights /path/to/model.tkw --port 9000`.
@@ -60,7 +65,10 @@ python3 playground/server.py --gpu on
 # CPU-only server (skip GPU build/probes)
 python3 playground/server.py --gpu off
 
-# use the existing PyTorch backend explicitly
+# install the optional reference backend in your Python environment
+python3 -m pip install transkun==2.0.1
+
+# use the installed PyTorch backend explicitly
 python3 playground/server.py --gpu-backend pytorch
 
 # override the PyTorch checkpoint/conf/source
