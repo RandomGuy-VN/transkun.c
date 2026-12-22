@@ -179,8 +179,8 @@
         elements.formatBadge.textContent = expanded ? 'WAV · MP3 · FLAC · +' : 'WAV · PCM';
         elements.formatBadge.title = state.audioFormats.join(', ').toUpperCase();
         elements.dropLimit.textContent = expanded
-          ? 'WAV, MP3, FLAC, M4A… · tối đa 6 phút · 256 MB'
-          : 'WAV PCM/float · tối đa 6 phút · 256 MB';
+          ? 'WAV, MP3, FLAC, M4A… · tối đa 8 phút · 256 MB'
+          : 'WAV PCM/float · tối đa 8 phút · 256 MB';
       }
       const devices = status.devices || [];
       const cpu = devices.find((item) => item.id === 'cpu');

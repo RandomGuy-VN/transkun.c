@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 from audio_io import AudioDecoderUnavailable, audio_info, available_formats, prepare_audio  # noqa: E402
 from vp_sheet import notes_to_vp_sheet, out_of_range_count  # noqa: E402
 MAX_UPLOAD_BYTES = 256 * 1024 * 1024
-MAX_AUDIO_SECONDS = 6 * 60
+MAX_AUDIO_SECONDS = 8 * 60
 MAX_NOTES = 100_000
 INFERENCE_TIMEOUT_S = 30 * 60
 DEFAULT_THREADS = min(8, max(1, os.cpu_count() or 4))

@@ -133,7 +133,7 @@ playable range; the sheet view reports how many notes were folded.
   invoking either CPU or GPU. Mono and stereo are preserved; wider channel
   layouts are downmixed to stereo. The result's sample rate is the rate of the
   prepared WAV. Native C CLI executables still take WAV input directly.
-- Maximum upload size is 256 MB and maximum duration is 6 minutes (360 s).
+- Maximum upload size is 256 MB and maximum duration is 8 minutes (480 s).
   The limit is checked against decoded samples, so inaccurate container duration
   metadata cannot bypass it. Decoding is bounded to one second beyond the limit;
   longer audio is rejected rather than silently truncated. Audio decoding has

@@ -32,7 +32,7 @@ def available_formats() -> tuple[str, ...]:
     return AUDIO_EXTENSIONS if shutil.which("ffmpeg") else NATIVE_EXTENSIONS
 
 
-def audio_info(data: bytes, max_seconds: float = 360) -> tuple[float, int]:
+def audio_info(data: bytes, max_seconds: float = 480) -> tuple[float, int]:
     """Validate decoded/native WAV samples, including the exact duration limit."""
     duration, rate = wav_info(data)
     if duration > max_seconds:
@@ -41,7 +41,7 @@ def audio_info(data: bytes, max_seconds: float = 360) -> tuple[float, int]:
 
 
 def prepare_audio(data: bytes, destination: Path,
-                  max_seconds: float = 360) -> tuple[float, int]:
+                  max_seconds: float = 480) -> tuple[float, int]:
     """Write engine-ready WAV and return its actual (duration, sample_rate).
 
     Decode at most one second beyond the limit. Overlong input is rejected;
@@ -79,7 +79,7 @@ def prepare_audio(data: bytes, destination: Path,
             raise ValueError("Không đọc được âm thanh. Tệp có thể bị hỏng, không có luồng audio "
                              "hoặc dùng codec chưa được FFmpeg trên máy hỗ trợ.")
         # The fixed sample rate, mono/stereo filter and sentinel duration bound
-        # decoded storage to about 122 MiB even for a tiny, very long upload.
+        # decoded storage to about 162 MiB even for a tiny, very long upload.
         maximum_bytes = int((max_seconds + 1) * DECODE_RATE * 2 * 4) + 65536
         if output.stat().st_size > maximum_bytes:
             raise ValueError("Âm thanh sau giải mã vượt quá giới hạn cho phép.")

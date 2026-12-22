@@ -189,13 +189,13 @@ class InputValidationTests(unittest.TestCase):
         duration, _ = server.audio_info(make_wave(channels=2))
         self.assertAlmostEqual(duration, 0.1)
 
-    def test_accepts_six_minute_wave(self):
-        duration, _ = server.audio_info(make_wave(rate=8000, frames=8000 * 360))
-        self.assertAlmostEqual(duration, 360.0)
+    def test_accepts_eight_minute_wave(self):
+        duration, _ = server.audio_info(make_wave(rate=8000, frames=8000 * 480))
+        self.assertAlmostEqual(duration, 480.0)
 
     def test_rejects_overlong_wave(self):
-        with self.assertRaisesRegex(ValueError, "tối đa 360 giây"):
-            server.audio_info(make_wave(rate=8000, frames=8000 * 361))
+        with self.assertRaisesRegex(ValueError, "tối đa 480 giây"):
+            server.audio_info(make_wave(rate=8000, frames=8000 * 481))
 
     def test_rejects_truncated_chunk(self):
         data = make_wave()
@@ -350,12 +350,12 @@ class NativeGpuRoutingTests(unittest.TestCase):
         with urllib.request.urlopen(request, timeout=5) as response:
             return json.load(response)
 
-    def test_status_identifies_native_cuda_and_six_minute_limit(self):
+    def test_status_identifies_native_cuda_and_eight_minute_limit(self):
         with urllib.request.urlopen(self.url + "/api/status", timeout=5) as response:
             status = json.load(response)
         self.assertEqual(status["default_device"], "gpu")
         self.assertEqual(status["devices"][1]["engine"], "c-cuda")
-        self.assertEqual(status["max_audio_seconds"], 360)
+        self.assertEqual(status["max_audio_seconds"], 480)
 
     @mock.patch.object(server.subprocess, "run")
     def test_native_cpu_and_gpu_requests_use_selected_binary(self, run):
@@ -396,7 +396,7 @@ class NativeGpuRoutingTests(unittest.TestCase):
         self.assertIn('data-format="vp"', html)
         self.assertIn('id="sheet-pane"', html)
         self.assertIn('id="vp-sheet"', html)
-        self.assertIn('tối đa 6 phút', html)
+        self.assertIn('tối đa 8 phút', html)
         self.assertIn('/app.js', html)
         self.assertNotIn("onclick=", html)
 
