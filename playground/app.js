@@ -7,6 +7,8 @@
     meta: $('#audio-meta'), waveform: $('#waveform'), remove: $('#remove-file'),
     threads: $('#threads'), threadRow: $('#thread-row'), run: $('#run-button'),
     runLabel: $('.run-button-label'), deviceButtons: [...document.querySelectorAll('.device-option')],
+    formatButtons: [...document.querySelectorAll('.format-option')],
+    viewTabs: [...document.querySelectorAll('.view-tab')],
     status: $('#server-status'), statusCopy: $('#status-copy'),
     description: $('#process-description'), indicator: $('#process-indicator'),
     processTitle: $('#process-title'), engineTag: $('#engine-tag'), runtimeTag: $('#runtime-tag'),
@@ -16,15 +18,21 @@
     resultRate: $('#result-rate'), rollDuration: $('#roll-duration'),
     download: $('#download-button'), noteHint: $('#note-hint'),
     formatBadge: $('#format-badge'), dropLimit: $('#drop-limit'),
+    sheetPane: $('#sheet-pane'), sheetEmpty: $('#sheet-empty'), vpSheet: $('#vp-sheet'),
+    sheetNote: $('#sheet-note'), copySheet: $('#copy-sheet'), downloadSheet: $('#download-sheet'),
+    legendLabel: $('#legend-label'),
   };
 
   const state = {
-    file: null, audioUrl: null, midiUrl: null, notes: [], duration: 0, resizeObserver: null,
+    file: null, audioUrl: null, midiUrl: null, vpUrl: null, notes: [], vpSheet: '',
+    filename: 'transkun.mid', vpFilename: 'transkun-vp.txt', vpOutOfRange: 0, duration: 0,
+    resizeObserver: null, copyTimer: null, resultReady: false, format: 'midi', view: 'roll',
     device: 'cpu', deviceChosen: false, cpuReady: false, gpuReady: false,
     gpuName: '', gpuEngine: 'c-cuda', serverReady: false,
     audioFormats: ['wav', 'wave', 'mp3', 'flac', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'aif', 'aiff', 'aifc', 'wma', 'webm'],
   };
   const ctx = elements.roll.getContext('2d');
+  const DOWNLOAD_ICON = '<svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.5v8m0 0 3-3m-3 3-3-3M3.5 11v3.5h11V11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   function formatTime(seconds) {
     const safe = Math.max(0, Math.floor(seconds || 0));
@@ -41,12 +49,89 @@
     return device === 'gpu' ? state.gpuReady : state.cpuReady;
   }
 
+  function updateRunLabel(usable) {
+    if (elements.run.classList.contains('loading')) return;
+    elements.runLabel.textContent = !state.file
+      ? 'Chọn âm thanh để bắt đầu'
+      : usable
+        ? (state.format === 'vp' ? 'Chuyển âm thanh thành sheet VP' : 'Chuyển âm thanh thành MIDI')
+        : 'Thiết bị chưa sẵn sàng';
+  }
+
   function setReady(ready) {
     const usable = ready && deviceAvailable(state.device);
     elements.run.disabled = !usable || !state.file;
-    elements.runLabel.textContent = !state.file
-      ? 'Chọn âm thanh để bắt đầu'
-      : usable ? 'Chuyển âm thanh thành MIDI' : 'Thiết bị chưa sẵn sàng';
+    updateRunLabel(usable);
+  }
+
+  function updateHint() {
+    if (state.resultReady) {
+      elements.noteHint.textContent = state.view === 'sheet'
+        ? 'SHEET VP · VIRTUAL PIANO'
+        : 'NỐT MIDI · PIANO ROLL';
+    } else {
+      elements.noteHint.textContent = state.format === 'vp'
+        ? 'SHEET VP · VIRTUAL PIANO'
+        : 'MIDI · STANDARD MIDI FILE';
+    }
+  }
+
+  function updateDownloadButton() {
+    if (!state.resultReady) {
+      elements.download.classList.add('hidden');
+      return;
+    }
+    if (state.view === 'sheet') {
+      if (!state.vpSheet || !state.vpUrl) {
+        elements.download.classList.add('hidden');
+        return;
+      }
+      elements.download.href = state.vpUrl;
+      elements.download.download = state.vpFilename;
+      elements.download.innerHTML = `${DOWNLOAD_ICON} Tải sheet VP`;
+    } else {
+      if (!state.midiUrl) {
+        elements.download.classList.add('hidden');
+        return;
+      }
+      elements.download.href = state.midiUrl;
+      elements.download.download = state.filename || 'transkun.mid';
+      elements.download.innerHTML = `${DOWNLOAD_ICON} Tải MIDI`;
+    }
+    elements.download.classList.remove('hidden');
+  }
+
+  function applyView(view) {
+    state.view = view === 'sheet' ? 'sheet' : 'roll';
+    for (const tab of elements.viewTabs) {
+      const active = tab.dataset.view === state.view;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+    }
+    elements.sheetPane.classList.toggle('hidden', state.view !== 'sheet');
+    elements.empty.classList.toggle('hidden', state.view === 'sheet');
+    if (state.view === 'roll') {
+      drawRoll();
+      if (!state.notes.length) elements.empty.classList.remove('hidden');
+    }
+    updateDownloadButton();
+    updateHint();
+  }
+
+  function applyFormatUi() {
+    for (const button of elements.formatButtons) {
+      const active = button.dataset.format === state.format;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    updateHint();
+  }
+
+  function setFormat(format) {
+    state.format = format === 'vp' ? 'vp' : 'midi';
+    applyFormatUi();
+    updateRunLabel(state.serverReady && deviceAvailable(state.device));
+    if (state.resultReady) applyView(state.format === 'vp' ? 'sheet' : 'roll');
   }
 
   function applyDeviceUi() {
@@ -186,14 +271,42 @@
   function clearResult() {
     state.notes = [];
     state.duration = 0;
+    state.vpSheet = '';
+    state.vpFilename = 'transkun-vp.txt';
+    state.vpOutOfRange = 0;
+    state.filename = 'transkun.mid';
+    state.resultReady = false;
+    state.view = 'roll';
+    clearTimeout(state.copyTimer);
     if (state.midiUrl) URL.revokeObjectURL(state.midiUrl);
+    if (state.vpUrl) URL.revokeObjectURL(state.vpUrl);
     state.midiUrl = null;
+    state.vpUrl = null;
     elements.download.classList.add('hidden');
+    elements.download.setAttribute('href', '#');
     elements.rollDuration.textContent = '—';
     elements.noteCount.textContent = '—';
     elements.resultDuration.textContent = '—';
     elements.resultRate.textContent = '—';
-    elements.noteHint.textContent = 'MIDI · STANDARD MIDI FILE';
+    for (const tab of elements.viewTabs) {
+      tab.disabled = true;
+      const active = tab.dataset.view === 'roll';
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+    }
+    elements.sheetPane.classList.add('hidden');
+    elements.vpSheet.textContent = '';
+    elements.vpSheet.classList.remove('hidden');
+    elements.sheetEmpty.classList.add('hidden');
+    elements.sheetNote.classList.add('hidden');
+    elements.sheetNote.textContent = '';
+    elements.copySheet.disabled = true;
+    elements.copySheet.textContent = 'Sao chép';
+    elements.downloadSheet.setAttribute('href', '#');
+    elements.downloadSheet.removeAttribute('download');
+    elements.downloadSheet.classList.add('disabled');
+    elements.downloadSheet.setAttribute('aria-disabled', 'true');
+    updateHint();
     elements.pill.className = 'result-pill';
     elements.pill.innerHTML = '<span></span> CHỜ AUDIO';
     elements.empty.classList.remove('hidden');
@@ -303,6 +416,7 @@
 
   async function transcribe() {
     if (!state.file || elements.run.disabled) return;
+    clearResult();
     elements.run.disabled = true;
     elements.run.classList.add('loading');
     elements.runLabel.textContent = 'Đang nhận dạng…';
@@ -334,22 +448,54 @@
       if (!response.ok) throw new Error(result.error || 'Không thể xử lý tệp âm thanh.');
       const binary = Uint8Array.from(atob(result.midi_base64), (character) => character.charCodeAt(0));
       state.midiUrl = URL.createObjectURL(new Blob([binary], { type: 'audio/midi' }));
-      elements.download.href = state.midiUrl;
-      elements.download.download = result.filename || 'transkun.mid';
-      elements.download.classList.remove('hidden');
+      state.filename = result.filename || 'transkun.mid';
+      state.vpSheet = typeof result.vp_sheet === 'string' ? result.vp_sheet : '';
+      state.vpFilename = result.vp_filename || 'transkun-vp.txt';
+      state.vpOutOfRange = Math.max(0, Number(result.vp_out_of_range) || 0);
+      if (state.vpUrl) URL.revokeObjectURL(state.vpUrl);
+      state.vpUrl = null;
+      if (state.vpSheet) {
+        state.vpUrl = URL.createObjectURL(new Blob([state.vpSheet], { type: 'text/plain;charset=utf-8' }));
+        elements.vpSheet.textContent = state.vpSheet;
+        elements.vpSheet.classList.remove('hidden');
+        elements.sheetEmpty.classList.add('hidden');
+        elements.sheetNote.textContent = state.vpOutOfRange
+          ? `${state.vpOutOfRange.toLocaleString('vi-VN')} nốt ngoài vùng C2–C7 đã được dịch quãng tám để vừa bàn phím VP.`
+          : '';
+        elements.sheetNote.classList.toggle('hidden', !state.vpOutOfRange);
+        elements.downloadSheet.href = state.vpUrl;
+        elements.downloadSheet.download = state.vpFilename;
+        elements.downloadSheet.classList.remove('disabled');
+        elements.downloadSheet.setAttribute('aria-disabled', 'false');
+        elements.copySheet.disabled = false;
+      } else {
+        elements.vpSheet.textContent = '';
+        elements.vpSheet.classList.add('hidden');
+        elements.sheetEmpty.classList.remove('hidden');
+        elements.sheetNote.classList.add('hidden');
+        elements.sheetNote.textContent = '';
+        elements.downloadSheet.setAttribute('href', '#');
+        elements.downloadSheet.removeAttribute('download');
+        elements.downloadSheet.classList.add('disabled');
+        elements.downloadSheet.setAttribute('aria-disabled', 'true');
+        elements.copySheet.disabled = true;
+      }
+      elements.copySheet.textContent = 'Sao chép';
       state.notes = result.notes || [];
       state.duration = result.duration || 0;
+      state.resultReady = true;
+      for (const tab of elements.viewTabs) tab.disabled = false;
       elements.noteCount.textContent = state.notes.length.toLocaleString('vi-VN');
       elements.resultDuration.textContent = formatTime(state.duration);
       elements.resultRate.textContent = `${(result.sample_rate / 1000).toFixed(1)} kHz`;
       elements.rollDuration.textContent = formatTime(state.duration);
-      elements.noteHint.textContent = 'NỐT MIDI · PIANO ROLL';
       elements.pill.className = 'result-pill complete';
       elements.pill.innerHTML = '<span></span> HOÀN TẤT';
       elements.empty.classList.remove('hidden');
       elements.emptyTitle.textContent = state.notes.length ? 'Đang vẽ piano roll…' : 'Bản thu đã được nhận dạng';
-      elements.emptyCopy.textContent = state.notes.length ? `${state.notes.length.toLocaleString('vi-VN')} nốt · MIDI sẵn sàng để tải.` : 'Không tìm thấy nốt nhạc trong bản thu.';
+      elements.emptyCopy.textContent = state.notes.length ? `${state.notes.length.toLocaleString('vi-VN')} nốt · MIDI và sheet VP sẵn sàng để tải.` : 'Không tìm thấy nốt nhạc trong bản thu.';
       drawRoll();
+      applyView(state.format === 'vp' ? 'sheet' : 'roll');
       if (result.engine_log) elements.description.textContent = result.engine_log.replace(/\s+/g, ' ');
       else elements.description.textContent = `${state.notes.length.toLocaleString('vi-VN')} nốt nhạc đã sẵn sàng.`;
       elements.indicator.textContent = 'DONE';
@@ -367,12 +513,41 @@
     } finally {
       clearTimeout(timeout);
       elements.run.classList.remove('loading');
-      if (elements.runLabel.textContent === 'Đang nhận dạng…') {
-        elements.runLabel.textContent = 'Chuyển âm thanh thành MIDI';
-      }
       setReady(state.serverReady);
       if (elements.status.classList.contains('error')) checkServer();
     }
+  }
+
+  async function copySheet() {
+    if (!state.vpSheet) return;
+    let copied = false;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(state.vpSheet);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      const area = document.createElement('textarea');
+      area.value = state.vpSheet;
+      area.setAttribute('readonly', '');
+      area.className = 'clipboard-proxy';
+      document.body.appendChild(area);
+      area.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+      area.remove();
+    }
+    elements.copySheet.textContent = copied ? 'Đã chép ✓' : 'Không chép được';
+    clearTimeout(state.copyTimer);
+    state.copyTimer = setTimeout(() => {
+      elements.copySheet.textContent = 'Sao chép';
+    }, 1600);
   }
 
   elements.input.addEventListener('change', (event) => selectFile(event.target.files[0]));
@@ -409,7 +584,7 @@
   function previewUnavailable() {
     if (!state.file) return;
     elements.play.disabled = true;
-    elements.play.title = 'Trình duyệt không phát được định dạng này; vẫn có thể nhận dạng thành MIDI.';
+    elements.play.title = 'Trình duyệt không phát được định dạng này; vẫn có thể nhận dạng thành MIDI hoặc sheet VP.';
     elements.meta.textContent = `${(state.file.size / 1024 / 1024).toFixed(1)} MB · không có bản nghe thử`;
   }
   elements.play.addEventListener('click', () => {
@@ -435,6 +610,22 @@
     elements.play.setAttribute('aria-label', 'Phát âm thanh');
     elements.play.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 3 8 5-8 5V3Z" fill="currentColor"/></svg>';
   });
+  for (const button of elements.formatButtons) {
+    button.addEventListener('click', () => {
+      if (button.disabled) return;
+      setFormat(button.dataset.format);
+    });
+  }
+  for (const tab of elements.viewTabs) {
+    tab.addEventListener('click', () => {
+      if (tab.disabled) return;
+      applyView(tab.dataset.view);
+    });
+  }
+  elements.copySheet.addEventListener('click', copySheet);
+  elements.downloadSheet.addEventListener('click', (event) => {
+    if (elements.downloadSheet.classList.contains('disabled')) event.preventDefault();
+  });
   elements.run.addEventListener('click', transcribe);
 
   const initialThreads = Math.min(8, Math.max(1, Number(navigator.hardwareConcurrency) || 4));
@@ -446,5 +637,7 @@
     state.resizeObserver.observe(elements.waveform);
   } else window.addEventListener('resize', drawRoll);
   applyDeviceUi();
+  applyFormatUi();
+  updateHint();
   checkServer();
 })();

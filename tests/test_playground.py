@@ -27,6 +27,11 @@ wav_io = importlib.util.module_from_spec(WAV_SPEC)
 sys.modules[WAV_SPEC.name] = wav_io
 WAV_SPEC.loader.exec_module(wav_io)
 
+VP_SPEC = importlib.util.spec_from_file_location("playground_vp_sheet", PLAYGROUND / "vp_sheet.py")
+vp_sheet = importlib.util.module_from_spec(VP_SPEC)
+sys.modules[VP_SPEC.name] = vp_sheet
+VP_SPEC.loader.exec_module(vp_sheet)
+
 
 def vlq(value):
     result = [value & 0x7F]
@@ -51,6 +56,16 @@ def make_midi():
             + b"MTrk" + struct.pack(">I", len(events)) + events)
 
 
+def make_chord_midi(pitches, velocity=80):
+    events = b"".join(vlq(0) + bytes([0x90, pitch, velocity]) for pitch in pitches)
+    events += vlq(480) + b"".join(
+        (vlq(0) if index else b"") + bytes([0x80, pitch, 0])
+        for index, pitch in enumerate(pitches))
+    events += vlq(0) + bytes([0xFF, 0x2F, 0x00])
+    return (b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480)
+            + b"MTrk" + struct.pack(">I", len(events)) + events)
+
+
 class MidiPreviewTests(unittest.TestCase):
     def test_reads_midi_note_events(self):
         notes = server.midi_preview(make_midi())
@@ -69,6 +84,71 @@ class MidiPreviewTests(unittest.TestCase):
     def test_rejects_invalid_midi(self):
         with self.assertRaises(ValueError):
             server.midi_preview(b"not midi")
+
+
+class VpSheetTests(unittest.TestCase):
+    def test_keyboard_covers_every_chromatic_key_from_c2_to_c7(self):
+        vp = vp_sheet
+        self.assertEqual(len(vp.VP_KEY_BY_PITCH), 61)
+        self.assertEqual(sorted(vp.VP_KEY_BY_PITCH), list(range(36, 97)))
+        for pitch, key in vp.VP_KEY_BY_PITCH.items():
+            self.assertEqual(vp.pitch_to_vp_key(pitch), key)
+        self.assertEqual(vp.pitch_to_vp_key(36), "1")
+        self.assertEqual(vp.pitch_to_vp_key(60), "t")
+        self.assertEqual(vp.pitch_to_vp_key(61), "T")
+        self.assertEqual(vp.pitch_to_vp_key(96), "m")
+
+    def test_chords_fast_sequences_pauses_and_line_breaks(self):
+        notes = [
+            {"start": 0.0, "pitch": 67}, {"start": 0.0, "pitch": 60},
+            {"start": 0.02, "pitch": 64}, {"start": 0.02, "pitch": 64},
+            {"start": 0.10, "pitch": 65},
+            {"start": 0.40, "pitch": 62},
+            {"start": 1.30, "pitch": 69},
+            {"start": 4.0, "pitch": 72},
+        ]
+        self.assertEqual(server.notes_to_vp_sheet(notes), "[tuo]i y | p |\ns |")
+
+    def test_folds_pitches_outside_c2_c7_by_octaves(self):
+        vp = vp_sheet
+        self.assertEqual(vp.fold_pitch(24), 36)
+        self.assertEqual(vp.fold_pitch(21), 45)
+        self.assertEqual(vp.fold_pitch(35), 47)
+        self.assertEqual(vp.fold_pitch(97), 85)
+        self.assertEqual(vp.fold_pitch(100), 88)
+        self.assertEqual(vp.fold_pitch(108), 96)
+        self.assertEqual(vp.fold_pitch(109), 85)
+        notes = [
+            {"start": 0.0, "pitch": 24},
+            {"start": 0.0, "pitch": 100},
+            {"start": 1.0, "pitch": 35},
+            {"start": 2.0, "pitch": 97},
+        ]
+        self.assertEqual(server.notes_to_vp_sheet(notes), "[1x] | 7 | L |")
+        self.assertEqual(vp.out_of_range_count(notes), 4)
+        self.assertEqual(vp.out_of_range_count(
+            [{"start": 0, "pitch": 60}, {"start": "x", "pitch": 24}]), 0)
+
+    def test_wraps_long_sheets_with_bar_marks(self):
+        notes = [{"start": index * 0.3, "pitch": 60} for index in range(40)]
+        sheet = server.notes_to_vp_sheet(notes)
+        lines = sheet.splitlines()
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            self.assertTrue(line.endswith(" |"))
+            self.assertLessEqual(len(line), vp_sheet.LINE_WIDTH)
+        compact = sheet.replace(" ", "").replace("|", "").replace("\n", "")
+        self.assertEqual(compact, "t" * 40)
+
+    def test_empty_and_invalid_notes(self):
+        self.assertEqual(server.notes_to_vp_sheet([]), "")
+        self.assertEqual(server.notes_to_vp_sheet(
+            [{"pitch": 60}, {"start": "bad", "pitch": 60}]), "")
+
+    def test_midi_and_filename_helpers(self):
+        self.assertEqual(server.midi_to_vp_sheet(make_midi()), "[tu] |")
+        self.assertEqual(server.vp_filename("../piano take!.wav"), "piano-take-vp.txt")
+        self.assertEqual(server.vp_filename("ban-thu.flac"), "ban-thu-vp.txt")
 
 
 def make_wave(fmt=1, bits=16, channels=1, rate=44100, frames=4410, extensible=False,
@@ -296,6 +376,29 @@ class NativeGpuRoutingTests(unittest.TestCase):
                 self.assertEqual(command[command.index("--threads") + 1], "8")
                 self.assertEqual(result["engine"], engine)
                 self.assertEqual(len(result["notes"]), 2)
+
+    @mock.patch.object(server.subprocess, "run")
+    def test_transcribe_returns_vp_sheet_with_wrapped_pitch_count(self, run):
+        def infer(command, **kwargs):
+            Path(command[2]).write_bytes(make_chord_midi((60, 64, 24)))
+            return subprocess.CompletedProcess(command, 0, "", "test inference")
+
+        run.side_effect = infer
+        result = self.transcribe("cpu", filename="my piano.wav")
+        self.assertEqual(result["filename"], "my-piano.mid")
+        self.assertEqual(result["vp_filename"], "my-piano-vp.txt")
+        self.assertEqual(result["vp_sheet"], "[1tu] |")
+        self.assertEqual(result["vp_out_of_range"], 1)
+
+    def test_serves_vp_controls_in_playground_ui(self):
+        with urllib.request.urlopen(self.url + "/", timeout=5) as response:
+            html = response.read().decode("utf-8")
+        self.assertIn('data-format="vp"', html)
+        self.assertIn('id="sheet-pane"', html)
+        self.assertIn('id="vp-sheet"', html)
+        self.assertIn('tối đa 6 phút', html)
+        self.assertIn('/app.js', html)
+        self.assertNotIn("onclick=", html)
 
     def test_persistent_gpu_worker_receives_cuda_device_name(self):
         worker = mock.Mock()

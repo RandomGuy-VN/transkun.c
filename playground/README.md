@@ -1,8 +1,9 @@
 # transkun.c Playground
 
-A small, local-only web UI for converting an audio recording to MIDI. The
-browser is just the interface and piano-roll preview; the audio is sent to a
-Python server bound to `127.0.0.1` and processed on that machine.
+A small, local-only web UI for converting an audio recording to MIDI and a
+Virtual Piano (VP) keyboard sheet. The browser is just the interface, piano
+roll and sheet preview; the audio is sent to a Python server bound to
+`127.0.0.1` and processed on that machine.
 
 Two inference backends are available:
 
@@ -102,6 +103,22 @@ existing `make CUDA=1` switch also builds the default `tkc` with CUDA enabled.
 Native GPU mode currently uses the first CUDA device. CPU mode still works in
 the CUDA-enabled binary using `--device cpu`.
 
+## MIDI and Virtual Piano sheet output
+
+Each transcription produces both a Standard MIDI file and a text sheet for
+<https://virtualpiano.net> (select **Sheet VP** under *Định dạng kết quả* to
+make it the default result view, or switch tabs in the results panel). Both
+downloads remain available: `.mid` from the piano-roll view and `.txt` from the
+sheet view. The JSON response of `/api/transcribe` includes the MIDI data plus
+`vp_sheet`, `vp_filename` and `vp_out_of_range`.
+
+The sheet maps the transcribed notes onto the 61-key Virtual Piano layout
+(C2–C7). Notes that start together become simultaneous chords (`[tuo]`),
+near-simultaneous notes form fast sequences (`tuo`), short gaps become spaces,
+breath pauses become `|`, and longer gaps start a new line. Each line ends with
+a `|` bar mark. Notes outside C2–C7 are folded by whole octaves into the
+playable range; the sheet view reports how many notes were folded.
+
 ## Input and privacy
 
 - **WAV**: uncompressed PCM 8/16/24/32-bit or float 32/64-bit (including
@@ -132,9 +149,9 @@ the CUDA-enabled binary using `--device cpu`.
   reused for later requests, avoiding a model reload on each transcription.
   Restart the server after replacing the model file.
 - The server binds to localhost, saves temporary source/WAV/MIDI files only while an
-  inference is running, then removes them. The generated MIDI is returned to the
-  browser for its download and piano-roll preview.
+  inference is running, then removes them. The generated MIDI and VP sheet are
+  returned to the browser for download and in-page previews.
 
-Run server, MIDI parser, audio preparation and HTTP routing tests with
-`make test-playground`. The real compressed-format tests run when FFmpeg is
-installed.
+Run server, MIDI parser, Virtual Piano conversion, audio preparation and HTTP
+routing tests with `make test-playground`. The real compressed-format tests run
+when FFmpeg is installed.

@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from audio_io import AudioDecoderUnavailable, audio_info, available_formats, prepare_audio  # noqa: E402
+from vp_sheet import notes_to_vp_sheet, out_of_range_count  # noqa: E402
 MAX_UPLOAD_BYTES = 256 * 1024 * 1024
 MAX_AUDIO_SECONDS = 6 * 60
 MAX_NOTES = 100_000
@@ -36,6 +37,15 @@ class WorkerError(RuntimeError):
 
 class WorkerTimeout(WorkerError):
     """A persistent inference request exceeded the configured deadline."""
+
+
+class RequestRejected(Exception):
+    """A transcription request that should be answered with a JSON error."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
 
 
 class PersistentWorker:
@@ -295,11 +305,21 @@ def midi_preview(data: bytes) -> list[dict[str, int | float]]:
     ]
 
 
+def midi_to_vp_sheet(data: bytes) -> str:
+    """Convert a format 0/1 MIDI file into a Virtual Piano sheet string."""
+    return notes_to_vp_sheet(midi_preview(data))
+
+
 def safe_stem(filename: str) -> str:
     decoded = urllib.parse.unquote(filename)
     stem = Path(decoded.replace("\\", "/")).name.rsplit(".", 1)[0]
     stem = re.sub(r"[^A-Za-z0-9._-]+", "-", stem).strip(".-_")
     return (stem[:64] or "transkun") + ".mid"
+
+
+def vp_filename(filename: str) -> str:
+    """Name of the downloadable Virtual Piano text sheet for an upload."""
+    return safe_stem(filename)[:-4] + "-vp.txt"
 
 
 def packaged_file(name: str) -> Path | None:
@@ -558,29 +578,25 @@ class Handler(BaseHTTPRequestHandler):
         if not inference_lock.acquire(blocking=False):
             self._fail(409, "Đang xử lý một tệp khác. Hãy thử lại sau ít phút.")
             return
+        status, message, payload = 200, None, None
         try:
             gpu = self.server.gpu
             if device == "cpu":
                 if not self.server.weights.is_file():
-                    self._fail(503, f"Chưa tìm thấy model .tkw ở {self.server.weights}.")
-                    return
+                    raise RequestRejected(503, f"Chưa tìm thấy model .tkw ở {self.server.weights}.")
                 if not self.server.binary.is_file() or not os.access(self.server.binary, os.X_OK):
-                    self._fail(503, "Không tìm thấy binary tkc. Hãy chạy make playground.")
-                    return
+                    raise RequestRejected(503, "Không tìm thấy binary tkc. Hãy chạy make playground.")
                 command = [str(self.server.binary)]
             else:
                 if not gpu["available"]:
-                    self._fail(503, gpu["error"] or "GPU CUDA không khả dụng.")
-                    return
+                    raise RequestRejected(503, gpu["error"] or "GPU CUDA không khả dụng.")
                 if not gpu["weights"] or not Path(gpu["weights"]).is_file():
-                    self._fail(503, "Không tìm thấy model cho GPU.")
-                    return
+                    raise RequestRejected(503, "Không tìm thấy model cho GPU.")
                 if gpu.get("backend") == "native":
                     command = [str(gpu["binary"])]
                 else:
                     if not gpu["conf"] or not Path(gpu["conf"]).is_file():
-                        self._fail(503, "Không tìm thấy cấu hình PyTorch cho GPU.")
-                        return
+                        raise RequestRejected(503, "Không tìm thấy cấu hình PyTorch cho GPU.")
                     command = [sys.executable, str(ROOT / "gpu_worker.py")]
 
             with tempfile.TemporaryDirectory(prefix="transkun-playground-") as temp_dir:
@@ -590,11 +606,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     duration, sample_rate = prepare_audio(data, input_path, MAX_AUDIO_SECONDS)
                 except AudioDecoderUnavailable as exc:
-                    self._fail(503, str(exc))
-                    return
+                    raise RequestRejected(503, str(exc)) from exc
                 except ValueError as exc:
-                    self._fail(400, str(exc))
-                    return
+                    raise RequestRejected(400, str(exc)) from exc
                 if device == "cpu" or gpu.get("backend") == "native":
                     command += [str(input_path), str(output_path),
                                 "--weights", str(self.server.weights),
@@ -614,24 +628,21 @@ class Handler(BaseHTTPRequestHandler):
                         worker_device = "cuda" if device == "gpu" else device
                         engine_log = persistent.run(worker_device, threads, input_path, output_path)
                     except WorkerTimeout as exc:
-                        self._fail(504, str(exc))
-                        return
+                        raise RequestRejected(504, str(exc)) from exc
                     except WorkerError as exc:
-                        self._fail(422, str(exc)[-1200:])
-                        return
+                        raise RequestRejected(422, str(exc)[-1200:]) from exc
                 else:
                     try:
                         result = subprocess.run(
                             command, capture_output=True, text=True,
                             timeout=INFERENCE_TIMEOUT_S, check=False,
                         )
-                    except subprocess.TimeoutExpired:
-                        self._fail(504, "Xử lý vượt quá 30 phút. Hãy thử tệp âm thanh ngắn hơn.")
-                        return
+                    except subprocess.TimeoutExpired as exc:
+                        raise RequestRejected(
+                            504, "Xử lý vượt quá 30 phút. Hãy thử tệp âm thanh ngắn hơn.") from exc
                     if result.returncode or not output_path.is_file():
                         details = (result.stderr or result.stdout or "Engine không tạo được tệp MIDI.").strip()
-                        self._fail(422, details[-1200:])
-                        return
+                        raise RequestRejected(422, details[-1200:])
                     if device == "gpu" and gpu.get("backend") != "native":
                         engine_log = (result.stderr or "").strip()
                         try:
@@ -644,17 +655,19 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         engine_log = (result.stderr or "").strip()
                 if not output_path.is_file():
-                    self._fail(422, "Engine không tạo được tệp MIDI.")
-                    return
+                    raise RequestRejected(422, "Engine không tạo được tệp MIDI.")
                 midi = output_path.read_bytes()
                 try:
                     notes = midi_preview(midi)
                 except ValueError as exc:
-                    self._fail(500, str(exc))
-                    return
-                self._json(200, {
-                    "filename": safe_stem(self.headers.get("X-Filename", "ban-thu.wav")),
+                    raise RequestRejected(500, str(exc)) from exc
+                upload_name = self.headers.get("X-Filename", "ban-thu.wav")
+                payload = {
+                    "filename": safe_stem(upload_name),
                     "midi_base64": base64.b64encode(midi).decode("ascii"),
+                    "vp_sheet": notes_to_vp_sheet(notes),
+                    "vp_filename": vp_filename(upload_name),
+                    "vp_out_of_range": out_of_range_count(notes),
                     "notes": notes,
                     "duration": round(duration, 3),
                     "sample_rate": sample_rate,
@@ -662,9 +675,15 @@ class Handler(BaseHTTPRequestHandler):
                     "engine": "c" if device == "cpu" else (
                         "c-cuda" if gpu.get("backend") == "native" else "pytorch-cuda"),
                     "engine_log": engine_log[-500:],
-                })
+                }
+        except RequestRejected as exc:
+            status, message = exc.status, exc.message
         finally:
             inference_lock.release()
+        if message is not None:
+            self._fail(status, message)
+        else:
+            self._json(status, payload)
 
 
 def main() -> None:
