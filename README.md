@@ -57,4 +57,4 @@ the C implementation and converted weights.
 Based on [Yujia-Yan/Transkun](https://github.com/Yujia-Yan/Transkun), by Yujia Yan
 and collaborators. The original project's training code, model cards and papers
 are documented in the [upstream README](https://github.com/Yujia-Yan/Transkun#readme).
-Distributed under the MIT license; see [`LICENSE`](LICENSE).
+Distributed under the MITNC 1.0 license; see [`LICENSE`](LICENSE).
